@@ -88,8 +88,15 @@ public class BookingController
             ? "Aktiv (Active)"
             : "Ləğv edilib (Cancelled)";
 
+        string total = x.TotalPrice.HasValue
+            ? $"{x.TotalPrice.Value:F2} AZN"
+            : "əvvəlki qiymət məlum deyil";
+
         Console.WriteLine(
             $"#{x.Id} | Tur #{x.TourId} | {x.CustomerName} | {x.SeatCount} yer | {status} | {x.CreatedAt:dd.MM.yyyy}");
+
+        Console.WriteLine(
+            $"Rezervasiya məbləği: {total}");
     }
 
     private void Create()
@@ -165,6 +172,9 @@ public class BookingController
         Console.WriteLine(
             "Əvvəlki dəyəri saxlamaq üçün Enter basın.");
 
+        Console.WriteLine(
+            $"Hər əlavə yer üçün qiymət: {tour.Price:F2} AZN");
+
         var data = new BookingUpdateDto
         {
             CustomerName = Ask(
@@ -187,6 +197,8 @@ public class BookingController
         _service.Update(old.Id, data);
 
         Console.WriteLine("Rezervasiya yeniləndi.");
+
+        Print(_service.GetById(old.Id));
     }
 
     private void Delete()

@@ -25,14 +25,55 @@ public class BookingService : IBookingService
             ?? throw new NotFoundException(Messages.BookingMissing(id));
     }
 
+    private static void SetSeats(
+        Booking item,
+        int newCount,
+        decimal currentPrice)
+    {
+        var prices = item.SeatPrices
+            ?? Enumerable.Repeat<decimal?>(null, item.SeatCount).ToList();
+
+        if (prices.Count != item.SeatCount)
+        {
+            throw new ValidationException(
+                "Yer sayı ilə qiymət siyahısı uyğun gəlmir.");
+        }
+
+        while (prices.Count < newCount)
+        {
+            prices.Add(currentPrice);
+        }
+
+        if (prices.Count > newCount)
+        {
+            prices.RemoveRange(
+                newCount, prices.Count - newCount);
+        }
+
+        item.SeatPrices = prices;
+        item.SeatCount = newCount;
+    }
+
     private static BookingDto Map(Booking item)
     {
+        var prices = item.SeatPrices;
+
+        decimal? total = null;
+
+        if (prices != null &&
+            prices.Count == item.SeatCount &&
+            prices.All(p => p.HasValue))
+        {
+            total = prices.Sum();
+        }
+
         return new BookingDto
         {
             Id = item.Id,
             TourId = item.TourId,
             CustomerName = item.CustomerName,
             SeatCount = item.SeatCount,
+            TotalPrice = total,
             Status = item.Status,
             CreatedAt = item.CreatedAt
         };
@@ -68,8 +109,10 @@ public class BookingService : IBookingService
     {
         if (filter.Status.HasValue &&
             !Enum.IsDefined(filter.Status.Value))
+        {
             throw new ValidationException(
                 "Status Active və ya Cancelled olmalıdır.");
+        }
 
         if (filter.From.HasValue)
             TourValidator.Date(filter.From.Value, true);
@@ -91,6 +134,7 @@ public class BookingService : IBookingService
     public BookingReceipt Create(BookingCreateDto dto)
     {
         var item = new Booking();
+
         var receipt = new BookingReceipt();
 
         _work.RunTransaction(() =>
@@ -107,10 +151,13 @@ public class BookingService : IBookingService
             item.CustomerName =
                 BookingValidator.Name(dto.CustomerName);
 
-            item.SeatCount =
-                BookingValidator.Seats(dto.SeatCount, available);
+            int newCount = BookingValidator.Seats(
+                dto.SeatCount, available);
+
+            SetSeats(item, newCount, tour.Price);
 
             item.CreatedAt = DateOnly.FromDateTime(DateTime.Today);
+
             item.Status = BookingStatus.Active;
 
             _work.Bookings.Create(item);
@@ -132,8 +179,10 @@ public class BookingService : IBookingService
             var item = Find(id);
 
             if (item.Status != BookingStatus.Active)
+            {
                 throw new OperationNotAllowedException(
                     "Ləğv edilmiş rezervasiya yenilənmir.");
+            }
 
             var tour = FindTour(item.TourId);
 
@@ -145,8 +194,10 @@ public class BookingService : IBookingService
             item.CustomerName =
                 BookingValidator.Name(dto.CustomerName);
 
-            item.SeatCount =
-                BookingValidator.Seats(dto.SeatCount, available);
+            int newCount = BookingValidator.Seats(
+                dto.SeatCount, available);
+
+            SetSeats(item, newCount, tour.Price);
 
             _work.Bookings.Update(item);
         });
@@ -172,6 +223,7 @@ public class BookingService : IBookingService
                 return;
 
             changed = true;
+
             item.Status = BookingStatus.Cancelled;
 
             _work.Bookings.Update(item);

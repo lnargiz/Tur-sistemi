@@ -42,6 +42,9 @@ namespace Repository.Migrations
                     b.Property<int>("SeatCount")
                         .HasColumnType("int");
 
+                    b.PrimitiveCollection<string>("SeatPrices")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 

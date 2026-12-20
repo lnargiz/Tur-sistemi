@@ -1,3 +1,5 @@
+// TourApp/Controllers/TourController.cs
+
 using Domain.Enums;
 using Domain.Filters;
 using Service.DTOs.Tour;
@@ -21,7 +23,8 @@ public class TourController
 
     private TourDto SelectTour()
     {
-        return NumberInput.Find("Turun ID-si", _service.GetById);
+        return NumberInput.Find(
+            "Turun ID-si", _service.GetById);
     }
 
     public void Execute(TourMenu choice)
@@ -30,11 +33,13 @@ public class TourController
         {
             case TourMenu.Create:
                 int id = _service.Create(ReadFields());
+
                 Console.WriteLine($"Tur yaradıldı. ID: {id}");
                 break;
 
             case TourMenu.All:
-                _service.GetAll().Show(Print, "Tur siyahısı boşdur.");
+                _service.GetAll()
+                    .Show(Print, "Tur siyahısı boşdur.");
                 break;
 
             case TourMenu.Find:
@@ -50,7 +55,8 @@ public class TourController
                 break;
 
             case TourMenu.Search:
-                _service.SearchTours(TextInput.Keyword()).Show(Print);
+                _service.SearchTours(TextInput.Keyword())
+                    .Show(Print);
                 break;
 
             case TourMenu.Filter:
@@ -65,7 +71,8 @@ public class TourController
                 break;
 
             case TourMenu.Top:
-                int count = Ask("Tur sayı", NumberInput.Positive);
+                int count = Ask(
+                    "Tur sayı", NumberInput.Positive);
 
                 _service.GetMostBookedTours(count).Show(x =>
                     Console.WriteLine(
@@ -88,23 +95,45 @@ public class TourController
     {
         var dto = new TourCreateDto();
 
+        int occupied = old == null
+            ? 0
+            : old.Capacity - old.AvailableSeats;
+
         dto.Name = Ask(
             "Turun adı",
             s => TourValidator.Text(s, "Turun adı", 150),
             old?.Name);
 
-        dto.StartDate = DateInput.Start(old?.StartDate);
+        if (old != null && occupied > 0)
+        {
+            Console.WriteLine(
+                "Aktiv rezervasiya var. Tarix və istiqamət dəyişmir.");
 
-        dto.Destination = Ask(
-            "İstiqamət",
-            s => TourValidator.Text(s, "İstiqamət"),
-            old?.Destination);
+            dto.StartDate = old.StartDate;
+            dto.Destination = old.Destination;
+        }
+        else
+        {
+            if (old != null &&
+                old.StartDate < DateOnly.FromDateTime(DateTime.Today))
+            {
+                Console.WriteLine(
+                    "Turun tarixi keçib. Tarix dəyişmir.");
+
+                dto.StartDate = old.StartDate;
+            }
+            else
+            {
+                dto.StartDate = DateInput.Start(old?.StartDate);
+            }
+
+            dto.Destination = Ask(
+                "İstiqamət",
+                s => TourValidator.Text(s, "İstiqamət"),
+                old?.Destination);
+        }
 
         dto.Price = PriceInput.Read(old?.Price);
-
-        int occupied = old == null
-            ? 0
-            : old.Capacity - old.AvailableSeats;
 
         dto.Capacity = Ask("Tutum (1–500)", s =>
         {

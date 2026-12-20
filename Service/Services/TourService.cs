@@ -1,10 +1,11 @@
+// Service/Services/TourService.cs
+
 using Service.Helpers.Exceptions;
 using Service.Helpers.Constants;
 using Service.Helpers.Validators;
 using Repository.UnitOfWork;
 using Domain.Models;
 using Domain.Filters;
-using Domain.Enums;
 using Domain.Results;
 using Service.DTOs.Tour;
 using Service.Services.IServices;
@@ -48,7 +49,7 @@ public class TourService : ITourService
             Map(t, totals.GetValueOrDefault(t.Id))).ToList();
     }
 
-    private static void SetFields(
+    private void SetFields(
         Tour tour,
         string name,
         string destination,
@@ -56,16 +57,58 @@ public class TourService : ITourService
         decimal price,
         int capacity)
     {
+        bool editing = tour.Id > 0;
+
+        bool past = editing &&
+            tour.StartDate < DateOnly.FromDateTime(DateTime.Today);
+
+        int occupied = editing
+            ? _work.Bookings.ActiveSeats(tour.Id)
+            : 0;
+
+        destination = TourValidator.Text(
+            destination, "İstiqamət");
+
+        if (past && date != tour.StartDate)
+        {
+            throw new OperationNotAllowedException(
+                "Keçmiş turun tarixini dəyişmək olmaz.");
+        }
+
+        if (occupied > 0 &&
+            (date != tour.StartDate ||
+             destination != tour.Destination))
+        {
+            throw new OperationNotAllowedException(
+                "Aktiv rezervasiya varsa, turun tarixini və istiqamətini dəyişmək olmaz.");
+        }
+
+        if (!past)
+        {
+            tour.StartDate = TourValidator.Date(date);
+        }
+
         tour.Name = TourValidator.Text(name, "Turun adı", 150);
-        tour.Destination = TourValidator.Text(destination, "İstiqamət");
-        tour.StartDate = TourValidator.Date(date);
+
+        tour.Destination = destination;
+
         tour.Price = TourValidator.Price(price);
-        tour.Capacity = TourValidator.Capacity(capacity, 0);
+
+        tour.Capacity = TourValidator.Capacity(
+            capacity, occupied);
+
+        if (_work.Tours.Duplicate(tour))
+        {
+            throw new AlreadyExistException(
+                Messages.DuplicateTour);
+        }
     }
 
     public TourDto GetById(int id)
     {
-        return Map(Find(id), _work.Bookings.ActiveSeats(id));
+        return Map(
+            Find(id),
+            _work.Bookings.ActiveSeats(id));
     }
 
     public List<TourDto> GetAll()
@@ -82,8 +125,10 @@ public class TourService : ITourService
     public List<TourDto> FilterTours(TourFilter filter)
     {
         if (filter.Destination != null)
+        {
             filter.Destination = TourValidator.Text(
                 filter.Destination, "İstiqamət");
+        }
 
         if (filter.MinPrice.HasValue)
             TourValidator.Price(filter.MinPrice.Value, true);
@@ -104,32 +149,38 @@ public class TourService : ITourService
             throw new ValidationException(Messages.Range);
 
         if (filter.MinPrice > filter.MaxPrice)
+        {
             throw new ValidationException(
                 "Minimum qiymət maksimumu keçə bilməz.");
+        }
 
         return MapList(_work.Tours.FilterTours(filter));
     }
 
     public void CheckDuplicate(int id, TourCreateDto dto)
     {
-        var tour = new Tour { Id = id };
+        var tour = id == 0 ? new Tour() : Find(id);
 
-        SetFields(tour, dto.Name, dto.Destination,
-            dto.StartDate, dto.Price, dto.Capacity);
-
-        if (_work.Tours.Duplicate(tour))
-            throw new AlreadyExistException(Messages.DuplicateTour);
+        SetFields(
+            tour,
+            dto.Name,
+            dto.Destination,
+            dto.StartDate,
+            dto.Price,
+            dto.Capacity);
     }
 
     public int Create(TourCreateDto dto)
     {
         var tour = new Tour();
 
-        SetFields(tour, dto.Name, dto.Destination,
-            dto.StartDate, dto.Price, dto.Capacity);
-
-        if (_work.Tours.Duplicate(tour))
-            throw new AlreadyExistException(Messages.DuplicateTour);
+        SetFields(
+            tour,
+            dto.Name,
+            dto.Destination,
+            dto.StartDate,
+            dto.Price,
+            dto.Capacity);
 
         _work.Tours.Create(tour);
 
@@ -144,15 +195,13 @@ public class TourService : ITourService
         {
             var tour = Find(id);
 
-            if (dto.Capacity < _work.Bookings.ActiveSeats(id))
-                throw new InsufficientSeatsException(
-                    "Tutum tutulmuş yerlərin sayından az ola bilməz.");
-
-            SetFields(tour, dto.Name, dto.Destination,
-                dto.StartDate, dto.Price, dto.Capacity);
-
-            if (_work.Tours.Duplicate(tour))
-                throw new AlreadyExistException(Messages.DuplicateTour);
+            SetFields(
+                tour,
+                dto.Name,
+                dto.Destination,
+                dto.StartDate,
+                dto.Price,
+                dto.Capacity);
 
             _work.Tours.Update(tour);
         });
@@ -161,8 +210,10 @@ public class TourService : ITourService
     public void CheckDelete(int id)
     {
         if (_work.Bookings.ExistsForTour(id))
+        {
             throw new OperationNotAllowedException(
                 "Rezervasiyası olan tur silinə bilməz.");
+        }
     }
 
     public void Delete(int id)

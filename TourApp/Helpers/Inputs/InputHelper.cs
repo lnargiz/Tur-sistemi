@@ -71,6 +71,8 @@ public static class InputHelper
     {
         return Ask(label, input =>
         {
+            input = input.Trim();
+
             if (input.Length != 1 ||
                 !int.TryParse(input, out int number) ||
                 number < min || number > max)
